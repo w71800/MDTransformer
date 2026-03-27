@@ -26,8 +26,17 @@
         continue;
       }
 
-      if (/^#{1,6}\S/.test(trimmed)) {
-        addError(lineNo, "標題 # 後面需要空白", raw);
+      var headingPrefix = trimmed.match(/^(#{1,6})(?!#)/);
+      if (headingPrefix) {
+        var hashCount = headingPrefix[1].length;
+        var afterHashes = trimmed.slice(hashCount);
+        if (hashCount > 2) {
+          addError(lineNo, "標題只支援 # 與 ##", raw);
+        } else if (!afterHashes.startsWith(" ")) {
+          addError(lineNo, "標題 # 後面需要空白", raw);
+        } else if (!/^\s+\S/.test(afterHashes)) {
+          addError(lineNo, "標題格式不完整，請在 # 後輸入標題文字", raw);
+        }
       }
 
       if (/^\d+\.\S/.test(trimmed)) {

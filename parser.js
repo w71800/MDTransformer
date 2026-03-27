@@ -64,14 +64,14 @@ function mdToHtml(markdown) {
       continue;
     }
 
-    const h = line.match(/^(#{1,6})\s+(.+)$/);
+    const h = line.match(/^(#{1,2})\s+(.+)$/);
     if (h) {
       flushParagraph();
       flushList();
       const level = h[1].length;
       const text = parseInline(h[2]);
       if (level === 1) out.push(`<h1 class="article-title">${text}</h1>`);
-      else out.push(`<h${level} class="article-heading">${text}</h${level}>`);
+      else out.push(`<h2 class="article-heading">${text}</h2>`);
       continue;
     }
 

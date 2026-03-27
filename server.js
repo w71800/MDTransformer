@@ -2,7 +2,7 @@ const http = require("http");
 const fs = require("fs");
 const path = require("path");
 const { mdToHtml } = require("./parser");
-const { renderPage } = require("./renderer");
+const { renderPage, renderStaticPage } = require("./renderer");
 const { getRequestBody } = require("./utils/request");
 const { getNextArticleId, getArticlePath } = require("./utils/article");
 const { validateMarkdownSecurity } = require("./utils/markdown-security");
@@ -14,6 +14,7 @@ const STYLES_DIR = path.join(ROOT, "styles");
 const PAGES_DIR = path.join(ROOT, "pages");
 const ASSETS_DIR = path.join(ROOT, "assets");
 const UTILS_DIR = path.join(ROOT, "utils");
+const OUTPUTS_DIR = path.join(ROOT, "outputs");
 const livereloadClients = new Set();
 const MAX_MARKDOWN_CHARS = 100_000;
 
@@ -208,9 +209,37 @@ const server = http.createServer((req, res) => {
               return;
             }
 
-            notifyLivereload();
-            res.writeHead(201, { "Content-Type": "application/json; charset=utf-8" });
-            res.end(JSON.stringify({ id: nextId, path: `/${nextId}` }));
+            const articleHtml = mdToHtml(markdown);
+            const titleLine = markdown.split(/\r?\n/).find((line) => line.startsWith("# "));
+            const title = titleLine ? titleLine.slice(2).trim() : `Article ${nextId}`;
+            const staticHtml = renderStaticPage(title, articleHtml);
+            const staticOutputPath = path.join(OUTPUTS_DIR, `${nextId}.html`);
+
+            fs.mkdir(OUTPUTS_DIR, { recursive: true }, (mkdirErr) => {
+              if (mkdirErr) {
+                res.writeHead(500, { "Content-Type": "application/json; charset=utf-8" });
+                res.end(JSON.stringify({ error: "建立輸出目錄失敗" }));
+                return;
+              }
+
+              fs.writeFile(staticOutputPath, staticHtml, "utf8", (htmlWriteErr) => {
+                if (htmlWriteErr) {
+                  res.writeHead(500, { "Content-Type": "application/json; charset=utf-8" });
+                  res.end(JSON.stringify({ error: "寫入靜態 HTML 失敗" }));
+                  return;
+                }
+
+                notifyLivereload();
+                res.writeHead(201, { "Content-Type": "application/json; charset=utf-8" });
+                res.end(
+                  JSON.stringify({
+                    id: nextId,
+                    path: `/${nextId}`,
+                    output: `/outputs/${nextId}.html`,
+                  })
+                );
+              });
+            });
           });
         });
       })
