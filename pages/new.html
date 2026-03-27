@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>快速上稿</title>
+    <link rel="stylesheet" href="/styles/article.css" />
+    <link rel="stylesheet" href="/styles/editor.css" />
+  </head>
+  <body class="page-body">
+    <main class="article-container">
+      <h1 class="article-title">快速上稿</h1>
+      <p class="article-paragraph">貼上 Markdown 後送出，系統會自動建立新文章。</p>
+      <form id="article-form" class="article-editor-form">
+        <label class="article-editor-label" for="markdown-input">Markdown 內容</label>
+        <textarea
+          id="markdown-input"
+          class="article-editor-textarea"
+          placeholder="# 文章標題&#10;&#10;請在這裡貼上 Markdown..."
+          required
+        ></textarea>
+        <div class="article-editor-actions">
+          <button class="article-editor-button" type="submit">送出新增文章</button>
+          <a class="article-link" href="/">回首頁</a>
+        </div>
+      </form>
+      <p id="editor-message" class="article-paragraph"></p>
+    </main>
+
+    <script>
+      (function () {
+        var form = document.getElementById("article-form");
+        var input = document.getElementById("markdown-input");
+        var message = document.getElementById("editor-message");
+
+        form.addEventListener("submit", async function (event) {
+          event.preventDefault();
+          message.textContent = "送出中...";
+
+          try {
+            var response = await fetch("/api/articles", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ markdown: input.value }),
+            });
+            var data = await response.json();
+            if (!response.ok) {
+              message.textContent = data.error || "送出失敗";
+              return;
+            }
+
+            message.textContent = "新增成功，正在前往文章頁...";
+            window.location.href = "/" + data.id;
+          } catch (err) {
+            message.textContent = "送出失敗，請稍後再試。";
+          }
+        });
+      })();
+    </script>
+    <script>
+      (function () {
+        var es = new EventSource("/__livereload");
+        es.onmessage = function () {
+          window.location.reload();
+        };
+      })();
+    </script>
+  </body>
+</html>

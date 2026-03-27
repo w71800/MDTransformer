@@ -1,0 +1,42 @@
+.article-editor-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.article-editor-label {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.article-editor-textarea {
+  width: 100%;
+  min-height: 340px;
+  padding: 12px;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  font-size: 15px;
+  line-height: 1.7;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+  resize: vertical;
+}
+
+.article-editor-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.article-editor-button {
+  border: none;
+  border-radius: 8px;
+  background: #0f766e;
+  color: #fff;
+  font-size: 15px;
+  padding: 10px 16px;
+  cursor: pointer;
+}
+
+.article-editor-button:hover {
+  background: #115e59;
+}
