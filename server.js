@@ -5,6 +5,7 @@ const { mdToHtml } = require("./parser");
 const { renderPage } = require("./renderer");
 const { getRequestBody } = require("./utils/request");
 const { getNextArticleId, getArticlePath } = require("./utils/article");
+const { validateMarkdownSecurity } = require("./utils/markdown-security");
 
 const PORT = process.env.PORT || 3000;
 const ROOT = __dirname;
@@ -12,7 +13,27 @@ const ARTICLES_DIR = path.join(ROOT, "articles");
 const STYLES_DIR = path.join(ROOT, "styles");
 const PAGES_DIR = path.join(ROOT, "pages");
 const ASSETS_DIR = path.join(ROOT, "assets");
+const UTILS_DIR = path.join(ROOT, "utils");
 const livereloadClients = new Set();
+const MAX_MARKDOWN_CHARS = 100_000;
+
+function isJsonRequest(req) {
+  const contentType = req.headers["content-type"] || "";
+  return /^application\/json\b/i.test(contentType);
+}
+
+function hasTrustedOrigin(req) {
+  const origin = req.headers.origin;
+  if (!origin) return true;
+
+  try {
+    const parsed = new URL(origin);
+    const host = req.headers.host || "";
+    return (parsed.protocol === "http:" || parsed.protocol === "https:") && parsed.host === host;
+  } catch {
+    return false;
+  }
+}
 
 function serveFile(res, filePath, type) {
   fs.readFile(filePath, "utf8", (err, data) => {
@@ -51,6 +72,9 @@ function serveBinaryFile(res, filePath, type) {
 
 const server = http.createServer((req, res) => {
   const url = req.url || "/";
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("X-Frame-Options", "DENY");
+  res.setHeader("Referrer-Policy", "same-origin");
 
   if (url === "/__livereload") {
     res.writeHead(200, {
@@ -99,7 +123,40 @@ const server = http.createServer((req, res) => {
     return serveBinaryFile(res, assetPath, getMimeType(assetPath));
   }
 
+  if (req.method === "GET" && url.startsWith("/utils/")) {
+    let decodedPath;
+    try {
+      decodedPath = decodeURIComponent(url);
+    } catch {
+      res.writeHead(400, { "Content-Type": "text/plain; charset=utf-8" });
+      res.end("Bad Request");
+      return;
+    }
+
+    const relativePath = decodedPath.replace(/^\/utils\//, "");
+    const utilPath = path.resolve(UTILS_DIR, relativePath);
+    if (!utilPath.startsWith(UTILS_DIR + path.sep)) {
+      res.writeHead(403, { "Content-Type": "text/plain; charset=utf-8" });
+      res.end("Forbidden");
+      return;
+    }
+
+    return serveFile(res, utilPath, "text/javascript");
+  }
+
   if (req.method === "POST" && url === "/api/articles") {
+    if (!isJsonRequest(req)) {
+      res.writeHead(415, { "Content-Type": "application/json; charset=utf-8" });
+      res.end(JSON.stringify({ error: "Content-Type 必須為 application/json" }));
+      return;
+    }
+
+    if (!hasTrustedOrigin(req)) {
+      res.writeHead(403, { "Content-Type": "application/json; charset=utf-8" });
+      res.end(JSON.stringify({ error: "不受信任的請求來源" }));
+      return;
+    }
+
     return getRequestBody(req)
       .then((raw) => {
         let data;
@@ -115,6 +172,24 @@ const server = http.createServer((req, res) => {
         if (!markdown) {
           res.writeHead(400, { "Content-Type": "application/json; charset=utf-8" });
           res.end(JSON.stringify({ error: "markdown 內容不可為空" }));
+          return;
+        }
+
+        if (markdown.length > MAX_MARKDOWN_CHARS) {
+          res.writeHead(413, { "Content-Type": "application/json; charset=utf-8" });
+          res.end(JSON.stringify({ error: "markdown 內容過長，請縮短後再試" }));
+          return;
+        }
+
+        const securityErrors = validateMarkdownSecurity(markdown);
+        if (securityErrors.length) {
+          res.writeHead(400, { "Content-Type": "application/json; charset=utf-8" });
+          res.end(
+            JSON.stringify({
+              error: "markdown 內容包含不安全格式",
+              details: securityErrors,
+            })
+          );
           return;
         }
 
@@ -196,7 +271,7 @@ function notifyLivereload() {
 }
 
 // Watch markdown and stylesheet updates to trigger browser auto refresh.
-for (const watchPath of [ARTICLES_DIR, STYLES_DIR, PAGES_DIR]) {
+for (const watchPath of [ARTICLES_DIR, STYLES_DIR, PAGES_DIR, UTILS_DIR]) {
   fs.watch(watchPath, { recursive: true }, () => {
     notifyLivereload();
   });

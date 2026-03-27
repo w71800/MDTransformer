@@ -27,6 +27,7 @@
       <p id="editor-message" class="article-paragraph"></p>
     </main>
 
+    <script src="/utils/markdown-validator.js"></script>
     <script>
       (function () {
         var form = document.getElementById("article-form");
@@ -35,6 +36,16 @@
 
         form.addEventListener("submit", async function (event) {
           event.preventDefault();
+          var validationErrors = window.validateMarkdown(input.value);
+          if (validationErrors.length) {
+            message.textContent = "送出前檢查失敗，請修正 Markdown 格式。";
+            alert(
+              "偵測到不合法或不支援的 Markdown 格式：\n\n- " +
+                validationErrors.join("\n- ")
+            );
+            return;
+          }
+
           message.textContent = "送出中...";
 
           try {
